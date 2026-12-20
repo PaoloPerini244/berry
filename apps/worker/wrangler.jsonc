@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "berry",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "berry.paoloperini.dev", "custom_domain": true }],
+  // La SPA (caja y panel) la sirve el mismo Worker; solo /api/* pasa por Hono.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  // En local (wrangler dev y tests) D1 es una copia de Miniflare en .wrangler/ («berry-dev»);
+  // la remota es la de producción.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "berry-prod",
+      "database_id": "f57b7347-c41d-4c5a-a648-ac8d575d0993",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Ventas hacia Fasttrack (Hito 7): outbox + Queue con reintentos y cola de mensajes muertos.
+  "queues": {
+    "producers": [{ "binding": "FASTTRACK_QUEUE", "queue": "berry-ventas-ft" }],
+    "consumers": [
+      {
+        "queue": "berry-ventas-ft",
+        "max_retries": 5,
+        "dead_letter_queue": "berry-ventas-ft-dlq",
+      },
+    ],
+  },
+  // Un solo cron: reencolar la outbox, sincronizar el catálogo y limpiar ventas en espera.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": { "enabled": true },
+}
